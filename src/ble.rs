@@ -104,11 +104,74 @@ pub fn received_count() -> usize {
     RECEIVED.load(Ordering::Relaxed)
 }
 
+// ---- recent broadcasts -------------------------------------------------------------------------
+
+/// What a device last broadcasted: its name and service UUIDs, so a driver can find a nearby
+/// device before connecting to it.
+#[derive(Clone, Debug)]
+pub struct Advert {
+    pub name: String,
+    pub uuids: Vec<u128>,
+    pub at: Instant,
+}
+
+fn advert_map() -> &'static Mutex<HashMap<u64, Advert>> {
+    static M: OnceLock<Mutex<HashMap<u64, Advert>>> = OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+pub const ADVERT_KEEP_SECS: u64 = 60;
+pub const MAX_ADVERTS: usize = 128;
+
+fn guid_u128(g: &windows::core::GUID) -> u128 {
+    let mut v = g.data1 as u128;
+    v = (v << 16) | g.data2 as u128;
+    v = (v << 16) | g.data3 as u128;
+    for b in g.data4 {
+        v = (v << 8) | b as u128;
+    }
+    v
+}
+
+/// Address of the most recently heard device matching `pred`.
+pub fn find_advert(pred: impl Fn(&Advert) -> bool) -> Option<u64> {
+    find_adverts(pred).first().map(|(addr, _)| *addr)
+}
+
+/// Every device heard recently that matches `pred`, most recent first.
+pub fn find_adverts(pred: impl Fn(&Advert) -> bool) -> Vec<(u64, Advert)> {
+    let Ok(m) = advert_map().lock() else { return Vec::new() };
+    let mut hits: Vec<(u64, Advert)> = m
+        .iter()
+        .filter(|(_, a)| a.at.elapsed().as_secs() < ADVERT_KEEP_SECS && pred(a))
+        .map(|(addr, a)| (*addr, a.clone()))
+        .collect();
+    hits.sort_by(|a, b| b.1.at.cmp(&a.1.at));
+    hits
+}
+
+
+fn remember_advert(addr: u64, adv: &windows::Devices::Bluetooth::Advertisement::BluetoothLEAdvertisement) {
+    let name = adv.LocalName().map(|h| h.to_string()).unwrap_or_default();
+    let uuids = adv
+        .ServiceUuids()
+        .ok()
+        .map(|l| (0..l.Size().unwrap_or(0)).filter_map(|i| l.GetAt(i).ok()).map(|g| guid_u128(&g)).collect::<Vec<_>>())
+        .unwrap_or_default();
+    if name.is_empty() && uuids.is_empty() {
+        return;
+    }
+    if let Ok(mut m) = advert_map().lock() {
+        insert_bounded(&mut m, addr, Advert { name, uuids, at: Instant::now() }, |a| a.at, ADVERT_KEEP_SECS, MAX_ADVERTS);
+    }
+}
+
 fn on_received(args: &BluetoothLEAdvertisementReceivedEventArgs) -> windows::core::Result<()> {
     RECEIVED.fetch_add(1, Ordering::Relaxed);
     let adv = args.Advertisement()?;
     let addr = args.BluetoothAddress()?;
     let rssi = args.RawSignalStrengthInDBm()? as i32;
+    remember_advert(addr, &adv);
 
     let mdata = adv.GetManufacturerDataByCompanyId(0x004C)?;
     for i in 0..mdata.Size()? {

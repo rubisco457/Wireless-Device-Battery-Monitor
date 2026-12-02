@@ -594,6 +594,7 @@ pub fn poll_hardware(ids: &[(u16, u16)]) -> Vec<DeviceStatus> {
     drivers::aula_hub::poll(&mut ctx);
     drivers::aula_hero::poll(&mut ctx);
     drivers::mchose_x9::poll(&mut ctx);
+    drivers::mchose_r9::poll(&mut ctx);
     drivers::mchose_v9pro2::poll(&mut ctx);
     drivers::piao::poll(&mut ctx);
     drivers::dareu::poll(&mut ctx);
@@ -836,6 +837,7 @@ fn poll_with(colls: Vec<HidColl>) -> Vec<DeviceStatus> {
     drivers::aula_hub::poll(&mut ctx);
     drivers::aula_hero::poll(&mut ctx);
     drivers::mchose_x9::poll(&mut ctx);
+    drivers::mchose_r9::poll(&mut ctx);
     drivers::mchose_v9pro2::poll(&mut ctx);
     drivers::piao::poll(&mut ctx);
     drivers::dareu::poll(&mut ctx);
@@ -865,6 +867,7 @@ fn poll_with(colls: Vec<HidColl>) -> Vec<DeviceStatus> {
     drivers::armorx::poll(&mut ctx);
     drivers::airpods::poll(&mut ctx);
     drivers::bluecaster::poll(&mut ctx);
+    drivers::gamesir_nova::poll(&mut ctx);
     drivers::bluetooth::poll(&mut ctx);
     drivers::generic::poll(&mut ctx);
     drivers::xbox_headset::poll(&mut ctx);

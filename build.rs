@@ -18,6 +18,9 @@ fn main() {
         assert!(hex.len() == 128 && hex.chars().all(|c| c.is_ascii_hexdigit()), "release-signing.pub must hold 64 bytes (X || Y) as hex");
         println!("cargo:rustc-env=BH_RELEASE_KEY={hex}");
     }
-    let dir = root.join("res");
-    resources::embed(&dir, "BatteryHub - battery levels of wireless devices");
+    // Icon/manifest embedding needs windres or rc.exe; skipped for a local GNU build without one.
+    if std::env::var("BH_SKIP_RES").is_err() {
+        let dir = root.join("res");
+        resources::embed(&dir, "BatteryHub - battery levels of wireless devices");
+    }
 }
